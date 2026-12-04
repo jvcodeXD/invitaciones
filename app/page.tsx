@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { EVENTOS } from '@/lib/eventos';
 import {
   Box,
   Container,
@@ -15,6 +16,7 @@ import {
   People as UsersIcon,
   ArrowForward as ArrowRightIcon,
   Share as ShareIcon,
+  Celebration as CelebrationIcon,
 } from '@mui/icons-material';
 
 export default function HomePage() {
@@ -43,7 +45,7 @@ export default function HomePage() {
             },
           }}
         >
-          <GraduationCapIcon
+          <CelebrationIcon
             sx={{
               fontSize: { xs: 100, md: 128 },
               color: '#c084fc',
@@ -92,7 +94,7 @@ export default function HomePage() {
               fontSize: { xs: '1.75rem', md: '3rem' },
             }}
           >
-            de Graduación
+            para Momentos Especiales
           </Typography>
 
           <Typography
@@ -140,6 +142,58 @@ export default function HomePage() {
               Panel de Administración
             </Button>
           </Box>
+
+          {/* Eventos */}
+          <Grid container spacing={3} sx={{ mb: 6 }}>
+            {EVENTOS.map((evento) => (
+              <Grid item xs={12} md={6} key={evento.id}>
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 3,
+                    height: '100%',
+                    borderRadius: 3,
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: `1px solid ${evento.color}66`,
+                    borderLeft: `6px solid ${evento.color}`,
+                  }}
+                >
+                  <Typography variant="h6" sx={{ color: 'white', fontWeight: 700 }}>
+                    {evento.nombre}
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: '#e9d5ff', mb: 2 }}>
+                    {evento.descripcion} ·{' '}
+                    {new Date(evento.fecha).toLocaleDateString('es-BO', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                      timeZone: 'America/La_Paz',
+                    })}
+                  </Typography>
+                  <Stack direction="row" spacing={1}>
+                    <Button
+                      component={Link}
+                      href={`/admin?evento=${evento.id}`}
+                      size="small"
+                      variant="contained"
+                      sx={{ bgcolor: evento.color, '&:hover': { bgcolor: evento.color, filter: 'brightness(0.9)' } }}
+                    >
+                      Invitados
+                    </Button>
+                    <Button
+                      component={Link}
+                      href={`/invitacion/general?evento=${evento.id}`}
+                      size="small"
+                      variant="outlined"
+                      sx={{ color: 'white', borderColor: 'rgba(255, 255, 255, 0.4)' }}
+                    >
+                      Ver invitación
+                    </Button>
+                  </Stack>
+                </Paper>
+              </Grid>
+            ))}
+          </Grid>
 
           {/* Características */}
           <Grid container spacing={3}>

@@ -1,7 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
+import {
+  EVENTOS,
+  Invitado,
+  eventoDeInvitado,
+  obtenerEvento,
+  nombreCompleto,
+} from '@/lib/eventos';
 import { 
   collection, 
   addDoc, 
@@ -33,6 +40,8 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  Tabs,
+  Tab,
 } from '@mui/material';
 import {
   PersonAdd as UserPlusIcon,
@@ -41,24 +50,42 @@ import {
   Check as CheckIcon,
   People as UsersIcon,
   OpenInNew as ExternalLinkIcon,
+  AccessTime as ClockIcon,
+  Link as LinkIcon,
 } from '@mui/icons-material';
 
-interface Guest {
-  id: string;
-  nombre: string;
-  apellido: string;
-  mensaje?: string;
-  createdAt?: any;
-}
+type Guest = Invitado;
 
 export default function AdminPage() {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [eventoId, setEventoId] = useState(EVENTOS[0].id);
+  const evento = obtenerEvento(eventoId) ?? EVENTOS[0];
   const [formData, setFormData] = useState({
     nombre: '',
     apellido: '',
-    mensaje: ''
+    mensaje: '',
+    hora: '',
   });
+
+  // Invitados del evento seleccionado (los antiguos sin `evento` son de la graduación)
+  const invitadosEvento = useMemo(
+    () => guests.filter((g) => eventoDeInvitado(g) === eventoId),
+    [guests, eventoId]
+  );
+
+  // Permite abrir el panel directamente en un evento: /admin?evento=<id>
+  useEffect(() => {
+    const desdeUrl = new URLSearchParams(window.location.search).get('evento');
+    if (desdeUrl && obtenerEvento(desdeUrl)) setEventoId(desdeUrl);
+  }, []);
+
+  const cambiarEvento = (nuevo: string) => {
+    setEventoId(nuevo);
+    const url = new URL(window.location.href);
+    url.searchParams.set('evento', nuevo);
+    window.history.replaceState(null, '', url);
+  };
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -109,10 +136,12 @@ export default function AdminPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!formData.nombre.trim() || !formData.apellido.trim()) {
+    if (!formData.nombre.trim() || (evento.apellidoObligatorio && !formData.apellido.trim())) {
       setValidationDialog({
         open: true,
-        message: 'Por favor completa nombre y apellido',
+        message: evento.apellidoObligatorio
+          ? 'Por favor completa nombre y apellido'
+          : 'Por favor completa el nombre',
       });
       return;
     }
@@ -124,15 +153,18 @@ export default function AdminPage() {
         nombre: formData.nombre.trim(),
         apellido: formData.apellido.trim(),
         mensaje: formData.mensaje.trim() || '',
+        ...(evento.pedirHora && formData.hora ? { hora: formData.hora } : {}),
+        evento: evento.id,
         createdAt: new Date()
       });
 
-      setFormData({ nombre: '', apellido: '', mensaje: '' });
+      const agregado = nombreCompleto(formData);
+      setFormData({ nombre: '', apellido: '', mensaje: '', hora: '' });
       await fetchGuests();
       
       setSnackbar({
         open: true,
-        message: `¡${formData.nombre} ${formData.apellido} agregado exitosamente!`,
+        message: `¡${agregado} agregado exitosamente!`,
         severity: 'success',
       });
     } catch (error) {
@@ -151,7 +183,7 @@ export default function AdminPage() {
     setDeleteDialog({
       open: true,
       guestId: id,
-      guestName: `${nombre} ${apellido}`,
+      guestName: nombreCompleto({ nombre, apellido }),
     });
   };
 
@@ -184,7 +216,7 @@ export default function AdminPage() {
     
     setSnackbar({
       open: true,
-      message: `URL copiada para ${nombre} ${apellido}`,
+      message: `URL copiada para ${nombreCompleto({ nombre, apellido })}`,
       severity: 'success',
     });
     
@@ -193,6 +225,13 @@ export default function AdminPage() {
 
   const openInvitation = (id: string) => {
     window.open(`/invitacion/${id}`, '_blank');
+  };
+
+  // Enlace sin nombre de invitado, para compartir en grupos o redes
+  const enlaceGeneral = `/invitacion/general?evento=${evento.id}`;
+  const copyGeneralUrl = () => {
+    navigator.clipboard.writeText(`${window.location.origin}${enlaceGeneral}`);
+    setSnackbar({ open: true, message: 'Enlace general copiado', severity: 'success' });
   };
 
   const handleCloseSnackbar = () => {
@@ -226,11 +265,11 @@ export default function AdminPage() {
             variant="h6"
             sx={{ color: '#d4b67a', mb: 3, fontWeight: 300 }}
           >
-            Gestiona las invitaciones de graduación
+            {evento.nombre} · {evento.descripcion}
           </Typography>
           <Chip
             icon={<UsersIcon />}
-            label={`${guests.length} ${guests.length === 1 ? 'invitado' : 'invitados'} registrados`}
+            label={`${invitadosEvento.length} ${invitadosEvento.length === 1 ? 'invitado' : 'invitados'} registrados`}
             sx={{
               background: 'rgba(201, 169, 97, 0.2)',
               color: '#d4b67a',
@@ -239,7 +278,57 @@ export default function AdminPage() {
               py: 3,
             }}
           />
+          <Box sx={{ mt: 3, display: 'flex', justifyContent: 'center', gap: 2, flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              startIcon={<LinkIcon />}
+              onClick={copyGeneralUrl}
+              sx={{ borderColor: 'rgba(201, 169, 97, 0.5)', color: '#d4b67a' }}
+            >
+              Copiar enlace general
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<ExternalLinkIcon />}
+              href={enlaceGeneral}
+              target="_blank"
+              sx={{ borderColor: 'rgba(201, 169, 97, 0.5)', color: '#d4b67a' }}
+            >
+              Ver invitación
+            </Button>
+          </Box>
         </Box>
+
+        {/* Selector de evento */}
+        <Paper
+          elevation={0}
+          sx={{
+            mb: 4,
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            borderRadius: 3,
+          }}
+        >
+          <Tabs
+            value={eventoId}
+            onChange={(_, v) => cambiarEvento(v)}
+            variant="scrollable"
+            allowScrollButtonsMobile
+            sx={{
+              '& .MuiTab-root': { color: 'rgba(255, 255, 255, 0.6)', textTransform: 'none', fontSize: '1rem' },
+              '& .Mui-selected': { color: `${evento.color} !important`, fontWeight: 700 },
+              '& .MuiTabs-indicator': { backgroundColor: evento.color, height: 3 },
+            }}
+          >
+            {EVENTOS.map((e) => (
+              <Tab
+                key={e.id}
+                value={e.id}
+                label={`${e.nombre} (${guests.filter((g) => eventoDeInvitado(g) === e.id).length})`}
+              />
+            ))}
+          </Tabs>
+        </Paper>
 
         <Grid container spacing={4}>
           {/* Formulario */}
@@ -290,10 +379,10 @@ export default function AdminPage() {
                   />
 
                   <TextField
-                    label="Apellido"
+                    label={evento.apellidoObligatorio ? 'Apellido' : 'Apellido (opcional)'}
                     value={formData.apellido}
                     onChange={(e) => setFormData({ ...formData, apellido: e.target.value })}
-                    required
+                    required={evento.apellidoObligatorio}
                     fullWidth
                     variant="outlined"
                     sx={{
@@ -314,6 +403,27 @@ export default function AdminPage() {
                       },
                     }}
                   />
+
+                  {evento.pedirHora && (
+                    <TextField
+                      label="Hora de llegada (opcional)"
+                      type="time"
+                      value={formData.hora}
+                      onChange={(e) => setFormData({ ...formData, hora: e.target.value })}
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                      sx={{
+                        '& .MuiOutlinedInput-root': {
+                          color: 'white',
+                          '& fieldset': { borderColor: 'rgba(255, 255, 255, 0.2)' },
+                          '&:hover fieldset': { borderColor: 'rgba(201, 169, 97, 0.5)' },
+                          '&.Mui-focused fieldset': { borderColor: '#d4b67a' },
+                        },
+                        '& .MuiInputLabel-root': { color: '#d4b67a' },
+                        '& input::-webkit-calendar-picker-indicator': { filter: 'invert(1)' },
+                      }}
+                    />
+                  )}
 
                   <TextField
                     label="Mensaje personalizado (opcional)"
@@ -397,7 +507,7 @@ export default function AdminPage() {
                     Cargando invitados...
                   </Typography>
                 </Box>
-              ) : guests.length === 0 ? (
+              ) : invitadosEvento.length === 0 ? (
                 <Box sx={{ textAlign: 'center', py: 8 }}>
                   <UsersIcon sx={{ fontSize: 64, color: 'rgba(212, 182, 122, 0.3)', mb: 2 }} />
                   <Typography sx={{ color: '#d4b67a', mb: 1 }}>
@@ -430,7 +540,7 @@ export default function AdminPage() {
                     },
                   }}
                 >
-                  {guests.map((guest) => (
+                  {invitadosEvento.map((guest) => (
                     <Card
                       key={guest.id}
                       sx={{
@@ -446,8 +556,16 @@ export default function AdminPage() {
                         <Stack direction="row" justifyContent="space-between" alignItems="start">
                           <Box>
                             <Typography variant="h6" sx={{ color: 'white', fontWeight: 600 }}>
-                              {guest.nombre} {guest.apellido}
+                              {nombreCompleto(guest)}
                             </Typography>
+                            {guest.hora && (
+                              <Typography
+                                variant="body2"
+                                sx={{ color: 'rgba(255, 255, 255, 0.7)', mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}
+                              >
+                                <ClockIcon sx={{ fontSize: 16 }} /> Llegada: {guest.hora}
+                              </Typography>
+                            )}
                             {guest.mensaje && (
                               <Typography
                                 variant="body2"
@@ -520,7 +638,7 @@ export default function AdminPage() {
           </Typography>
           <Stack spacing={2}>
             <Typography sx={{ color: '#d4b67a' }}>
-              <strong>1.</strong> Agrega los datos del invitado en el formulario (nombre y apellido son obligatorios)
+              <strong>1.</strong> Elige el evento arriba y agrega los datos del invitado en el formulario
             </Typography>
             <Typography sx={{ color: '#d4b67a' }}>
               <strong>2.</strong> Opcionalmente, puedes agregar un mensaje personalizado para ese invitado
